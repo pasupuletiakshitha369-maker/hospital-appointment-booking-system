@@ -96,3 +96,24 @@ Short revision notes covering each class, SQL query, and common interview questi
 1. Why must `bookAppointment` and `rescheduleAppointment` run inside a JDBC transaction (`setAutoCommit(false)`, `commit()`, `rollback()`)?
 2. Why should we restore `conn.setAutoCommit(true)` and close the `Connection` inside a `finally` block?
 3. Why did `rescheduleAppointment` lock `oldSlotId` and `newSlotId` in ascending order (`Math.min` then `Math.max`)?
+
+---
+
+## Phase 5: Console UI, Authentication & Input Validation
+
+### Classes
+- **`PasswordUtil`**: Hashes plain-text passwords with JDK `MessageDigest` (`SHA-256`) into a 64-char hex string.
+- **`InputUtil`**: Safely reads integers, ranges, non-empty strings, emails, dates (`YYYY-MM-DD`), and times (`HH:MM`) using `scanner.nextLine()` so invalid input re-prompts instead of crashing.
+- **`AuthService`**: Handles `login` (returns `Doctor` with `doctors.id` when a doctor logs in), `registerPatient`, and `addDoctor` (checks duplicate email first).
+- **`AdminMenu`**: Console menu for adding/removing doctors, listing doctors, and viewing all appointments.
+- **`DoctorMenu`**: Console menu for creating slots, viewing slots/appointments, and calling `bookingService.markCompleted(appointmentId, doctor.getDoctorId())`.
+- **`PatientMenu`**: Console menu for searching doctors, viewing available slots, booking, viewing appointments, and calling ownership-checked `rescheduleAppointment(appointmentId, patient.getId(), newSlotId)` and `cancelAppointment(appointmentId, patient.getId())`.
+- **`Main`**: Application entry point with Login/Register loop and role-based routing.
+
+### SQL Queries Used
+- Reuses Phase 3 DAO queries (`UserDAO.findByEmail`, `UserDAO.emailExists`, `UserDAO.createUser`, `DoctorDAO.findByUserId`, `DoctorDAO.addDoctor`, `DoctorDAO.removeDoctor`, `DoctorDAO.findAllDoctors`, `DoctorDAO.findBySpecialization`, `SlotDAO.findAvailableSlotsByDoctor`, `SlotDAO.findSlotsByDoctor`, `AppointmentDAO.*`).
+
+### Interview Questions
+1. Why is `scanner.nextLine()` + `Integer.parseInt()` safer than `scanner.nextInt()` in menu-driven console apps?
+2. Why does `AuthService.login` load a `Doctor` via `DoctorDAO.findByUserId(user.getId())` instead of just using `users.id`?
+3. Why should passwords be hashed with SHA-256 (or a stronger salted hash in production) before storing in the database?
