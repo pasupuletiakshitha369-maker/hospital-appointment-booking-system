@@ -218,24 +218,59 @@ public class AppointmentDAO {
     }
 
     /**
+     * Updates the slot assigned to an appointment using its own connection.
+     */
+    public boolean updateSlot(int appointmentId, int newSlotId) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return updateSlot(conn, appointmentId, newSlotId);
+        }
+    }
+
+    /**
+     * Updates the slot assigned to an appointment using an existing connection (for transactions).
+     */
+    public boolean updateSlot(Connection conn, int appointmentId, int newSlotId) throws SQLException {
+        String sql = "UPDATE appointments SET slot_id = ? WHERE id = ?";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, newSlotId);
+            ps.setInt(2, appointmentId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    /**
      * Checks if a patient already has an active BOOKED appointment overlapping the given date and time.
      */
     public boolean hasPatientAppointmentAtTime(Connection conn, int patientId,
                                                LocalDate slotDate, LocalTime startTime, LocalTime endTime)
             throws SQLException {
+        return hasPatientAppointmentAtTime(conn, patientId, slotDate, startTime, endTime, -1);
+    }
+
+    /**
+     * Checks if a patient already has an active BOOKED appointment overlapping the given date and time,
+     * optionally excluding one appointment ID (used when rescheduling an existing appointment).
+     */
+    public boolean hasPatientAppointmentAtTime(Connection conn, int patientId,
+                                               LocalDate slotDate, LocalTime startTime, LocalTime endTime,
+                                               int excludeAppointmentId)
+            throws SQLException {
         String sql = "SELECT 1 FROM appointments a "
                 + "JOIN slots s ON a.slot_id = s.id "
                 + "WHERE a.patient_id = ? "
                 + "AND a.status = 'BOOKED' "
+                + "AND a.id <> ? "
                 + "AND s.slot_date = ? "
                 + "AND s.start_time < ? "
                 + "AND s.end_time > ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, patientId);
-            ps.setDate(2, Date.valueOf(slotDate));
-            ps.setTime(3, Time.valueOf(endTime));
-            ps.setTime(4, Time.valueOf(startTime));
+            ps.setInt(2, excludeAppointmentId);
+            ps.setDate(3, Date.valueOf(slotDate));
+            ps.setTime(4, Time.valueOf(endTime));
+            ps.setTime(5, Time.valueOf(startTime));
 
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();

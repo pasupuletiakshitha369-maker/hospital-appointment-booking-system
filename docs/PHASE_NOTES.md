@@ -1,0 +1,98 @@
+# Phase Notes (Phases 1 to 4)
+
+Short revision notes covering each class, SQL query, and common interview questions for the Hospital Appointment Booking System.
+
+---
+
+## Phase 1: Project Setup & Database
+
+### Classes & Files
+- **`pom.xml`**: Configures Java 17, MySQL JDBC driver (`mysql-connector-j`), and JUnit 5 (`junit-jupiter`).
+- **`config.properties`**: Holds `db.url`, `db.username`, and `db.password` outside code.
+- **`DBConnection`**: Loads `config.properties` once in a `static` block and provides `getConnection()` via `DriverManager`.
+
+### SQL Queries
+- **`sql/schema.sql`**: Creates `hospital_db` and 4 tables (`users`, `doctors`, `slots`, `appointments`) with foreign keys (`ON DELETE CASCADE`), `UNIQUE (doctor_id, slot_date, start_time, end_time)` on `slots`, and `INDEX idx_slot_date_doctor (slot_date, doctor_id)`.
+- **`sql/seed.sql`**: Inserts sample Admin, Doctors, Patients (with SHA-256 password hashes), past/future slots, and sample appointments.
+- **`DBConnection.main`**: `SELECT COUNT(*) AS total_users FROM users` checks that the connection and tables work.
+
+### Interview Questions
+1. Why keep DB credentials in `config.properties` instead of Java code?
+2. Why drop tables in reverse dependency order and use `ON DELETE CASCADE`?
+3. Why does `slots` have a `UNIQUE` constraint on `(doctor_id, slot_date, start_time, end_time)` while `appointments.slot_id` is not unique?
+
+---
+
+## Phase 2: Model Classes
+
+### Classes
+- **`User`** (base class): Holds common `private` fields (`id`, `name`, `email`, `passwordHash`, `role`) with getters/setters.
+- **`Admin`**, **`Patient`**: Extend `User` and set `role` to `"ADMIN"` / `"PATIENT"`.
+- **`Doctor`**: Extends `User` (which stores `users.id`) and adds `doctorId` (`doctors.id`) and `specialization`.
+- **`Slot`**: Maps to `slots` (`id`, `doctorId`, `slotDate`, `startTime`, `endTime`, `booked`).
+- **`Appointment`**: Maps to `appointments` (`id`, `patientId`, `slotId`, `status`, `createdAt`) plus optional joined display fields (`patientName`, `doctorName`, `specialization`, `slotDate`, `startTime`, `endTime`).
+
+### SQL Queries
+- None in Phase 2 (pure Java POJOs).
+
+### Interview Questions
+1. Why make fields `private` with getters/setters (encapsulation)?
+2. How does `Doctor extends User` work and what does `super(...)` do?
+3. Why override `toString()` in subclasses and which OOP concept does that demonstrate?
+
+---
+
+## Phase 3: DAO Layer (JDBC)
+
+### Classes & Key SQL Queries
+- **`UserDAO`**:
+  - `createUser`: `INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)`
+  - `findByEmail` / `findById`: `SELECT id, name, email, password_hash, role FROM users WHERE ...`
+  - `emailExists`: `SELECT 1 FROM users WHERE email = ?`
+  - `deleteUser`: `DELETE FROM users WHERE id = ?`
+- **`DoctorDAO`**:
+  - `addDoctor`: Inserts into `users` and `doctors` (`INSERT INTO doctors (user_id, specialization) VALUES (?, ?)`) in one transaction.
+  - `removeDoctor`: Looks up `user_id` (`SELECT user_id FROM doctors WHERE id = ?`) and deletes from `users` so both rows cascade-delete.
+  - `findByDoctorId` / `findByUserId` / `findAllDoctors` / `findBySpecialization`: `JOIN`s `doctors` and `users` (with `LOWER(d.specialization) LIKE LOWER(?)` for search).
+- **`SlotDAO`**:
+  - `addSlot`: `INSERT INTO slots (doctor_id, slot_date, start_time, end_time, is_booked) VALUES (?, ?, ?, ?, ?)`
+  - `findByIdForUpdate`: `SELECT ... FROM slots WHERE id = ? FOR UPDATE` (locks row in a transaction).
+  - `findAvailableSlotsByDoctor`: Filters `is_booked = FALSE` and upcoming date/time (`CURDATE()`, `CURTIME()`).
+  - `updateSlotBookedStatus`: `UPDATE slots SET is_booked = ? WHERE id = ?`
+  - `existsDuplicateSlot`: `SELECT 1 FROM slots WHERE doctor_id = ? AND slot_date = ? AND start_time = ? AND end_time = ?`
+- **`AppointmentDAO`**:
+  - `createAppointment`: `INSERT INTO appointments (patient_id, slot_id, status) VALUES (?, ?, ?)`
+  - `BASE_SELECT_SQL`: Joins `appointments`, `users` (patient), `slots`, `doctors`, and `users` (doctor) for `findById`, `findByPatientId`, `findByDoctorId`, `findAll`, `findByDate`, `findByDateRange`.
+  - `updateStatus`: `UPDATE appointments SET status = ? WHERE id = ?`
+  - `updateSlot`: `UPDATE appointments SET slot_id = ? WHERE id = ?`
+  - `hasPatientAppointmentAtTime`: Checks active `'BOOKED'` appointments on the same date with overlapping time (`s.start_time < ? AND s.end_time > ?`), excluding an appointment ID during rescheduling.
+
+### Interview Questions
+1. Why use `PreparedStatement` instead of string concatenation?
+2. Why overload DAO methods with a `Connection` parameter?
+3. How does `SELECT ... FOR UPDATE` prevent double booking?
+
+---
+
+## Phase 4: Custom Exceptions & `BookingService`
+
+### Classes
+- **Exceptions (`com.hospital.exception`)**:
+  - `SlotAlreadyBookedException`: Slot is already booked.
+  - `InvalidDateException`: Past date/time or end time not after start time.
+  - `AppointmentNotFoundException`: Appointment ID does not exist.
+  - `InvalidOperationException`: Rule violations (e.g., cancelling a `COMPLETED` appointment, overlapping patient booking, wrong user).
+- **`BookingService`**:
+  - `addSlot`: Validates future date/time, `endTime > startTime`, and duplicate slots.
+  - `bookAppointment`: Atomically locks slot, checks rules, marks slot booked, and inserts `BOOKED` appointment.
+  - `cancelAppointment`: Atomically validates status, marks appointment `CANCELLED`, and frees the slot.
+  - `rescheduleAppointment`: Atomically locks old and new slots, checks rules on the new slot, frees old slot, books new slot, and updates `appointments.slot_id`.
+  - `markCompleted`: Validates appointment exists and isn't `CANCELLED`/`COMPLETED`, then sets status to `COMPLETED`.
+
+### SQL Queries Used
+- Uses the Phase 3 DAO `PreparedStatement` queries inside transactions (`SlotDAO.findByIdForUpdate`, `SlotDAO.updateSlotBookedStatus`, `AppointmentDAO.createAppointment`, `AppointmentDAO.findById`, `AppointmentDAO.updateStatus`, `AppointmentDAO.updateSlot`, `AppointmentDAO.hasPatientAppointmentAtTime`).
+
+### Interview Questions
+1. Why must `bookAppointment` and `rescheduleAppointment` run inside a JDBC transaction (`setAutoCommit(false)`, `commit()`, `rollback()`)?
+2. Why should we restore `conn.setAutoCommit(true)` and close the `Connection` inside a `finally` block?
+3. Why did `rescheduleAppointment` lock `oldSlotId` and `newSlotId` in ascending order (`Math.min` then `Math.max`)?
