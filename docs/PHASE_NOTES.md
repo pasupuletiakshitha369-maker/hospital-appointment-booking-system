@@ -117,3 +117,18 @@ Short revision notes covering each class, SQL query, and common interview questi
 1. Why is `scanner.nextLine()` + `Integer.parseInt()` safer than `scanner.nextInt()` in menu-driven console apps?
 2. Why does `AuthService.login` load a `Doctor` via `DoctorDAO.findByUserId(user.getId())` instead of just using `users.id`?
 3. Why should passwords be hashed with SHA-256 (or a stronger salted hash in production) before storing in the database?
+
+---
+
+## Phase 6: JUnit 5 Tests for `BookingService`
+
+### Class Added
+- **`BookingServiceTest`** (`src/test/java/com/hospital/service/BookingServiceTest.java`): Contains 14 JUnit 5 tests covering booking success, double booking, past slot booking, cancelling/rescheduling completed appointments, reschedule success, reschedule rollback on failure, patient time conflict, slot release on cancel, patient/doctor ownership checks, completing a cancelled appointment, creating a past slot, and missing appointment IDs. Uses `@BeforeEach` to create isolated test users/slots and `@AfterEach` to cascade-delete them without affecting `seed.sql`.
+
+### SQL Queries Used
+- Indirectly tests Phase 3 DAO queries through `BookingService`, `UserDAO`, `DoctorDAO`, `SlotDAO`, and `AppointmentDAO` (including `DELETE FROM users WHERE id = ?` cascade cleanup in `@AfterEach`).
+
+### Interview Questions
+1. Why do we create fresh test data in `@BeforeEach` and delete it in `@AfterEach` instead of relying on `seed.sql`?
+2. How does `testRescheduleToBookedSlotRollsBack` prove that the JDBC transaction rolled back?
+3. What is the difference between `assertThrows` in JUnit 5 and a `try-catch` block inside a test method?
