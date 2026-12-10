@@ -132,3 +132,22 @@ Short revision notes covering each class, SQL query, and common interview questi
 1. Why do we create fresh test data in `@BeforeEach` and delete it in `@AfterEach` instead of relying on `seed.sql`?
 2. How does `testRescheduleToBookedSlotRollsBack` prove that the JDBC transaction rolled back?
 3. What is the difference between `assertThrows` in JUnit 5 and a `try-catch` block inside a test method?
+
+---
+
+## Phase 7: Reports, CSV Export & Documentation
+
+### Classes & Files Added/Updated
+- **`ReportService`** (`src/main/java/com/hospital/service/ReportService.java`): Uses `AppointmentDAO.findByDate` for daily reports and `AppointmentDAO.findByDateRange(startDate, startDate.plusDays(6))` for 7-day weekly reports. Exports appointments to UTF-8 CSV via `BufferedWriter`, escaping commas, quotes, and newlines safely.
+- **`AdminMenu`** & **`Main`**: Added options `5. Daily Appointment Report` and `6. Weekly Appointment Report`, showing status counts (`Booked`, `Completed`, `Cancelled`), prompting for CSV export, and catching `IOException` cleanly.
+- **`config.properties.example`**: Template configuration file with placeholder DB credentials.
+- **`README.md`**: Complete portfolio documentation with features, setup, run/test commands, seed credentials, Mermaid ER & class diagrams, and business rules.
+
+### SQL Queries Used
+- `AppointmentDAO.findByDate`: `BASE_SELECT_SQL + WHERE s.slot_date = ? ORDER BY s.start_time`
+- `AppointmentDAO.findByDateRange`: `BASE_SELECT_SQL + WHERE s.slot_date BETWEEN ? AND ? ORDER BY s.slot_date, s.start_time`
+
+### Interview Questions
+1. Why must CSV export escape commas and double quotes instead of just joining strings with `,`?
+2. Why do we provide `config.properties.example` in Git while keeping real credentials in `config.properties`?
+3. How does `Files.newBufferedWriter` inside a `try-with-resources` block prevent resource leaks if an `IOException` happens mid-export?

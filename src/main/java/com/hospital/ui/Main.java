@@ -10,6 +10,7 @@ import com.hospital.model.Patient;
 import com.hospital.model.User;
 import com.hospital.service.AuthService;
 import com.hospital.service.BookingService;
+import com.hospital.service.ReportService;
 import com.hospital.util.InputUtil;
 
 import java.sql.SQLException;
@@ -28,8 +29,9 @@ public class Main {
         DoctorDAO doctorDAO = new DoctorDAO();
         SlotDAO slotDAO = new SlotDAO();
         AppointmentDAO appointmentDAO = new AppointmentDAO();
+        ReportService reportService = new ReportService(appointmentDAO);
 
-        AdminMenu adminMenu = new AdminMenu(scanner, authService, doctorDAO, appointmentDAO);
+        AdminMenu adminMenu = new AdminMenu(scanner, authService, doctorDAO, appointmentDAO, reportService);
         DoctorMenu doctorMenu = new DoctorMenu(scanner, bookingService, slotDAO, appointmentDAO);
         PatientMenu patientMenu = new PatientMenu(scanner, bookingService, doctorDAO, slotDAO, appointmentDAO);
 
